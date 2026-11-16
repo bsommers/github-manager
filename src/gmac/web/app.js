@@ -57,8 +57,30 @@ function setStatus(msg, isError) {
   s.className = isError ? "error" : "";
 }
 
+function providerLabel(x) {
+  return x.provider === "gitlab" ? "GitLab" : "GitHub";
+}
+
+// "!7" for GitLab merge requests, "#7" for GitHub pull requests (issues use "#" on both).
+function ref(x) {
+  return (x.provider === "gitlab" ? "!" : "#") + x.number;
+}
+
+// Query string identifying the provider (and self-hosted host, taken from the item's URL).
+function scope(x) {
+  if (x.provider !== "gitlab") return "?provider=github";
+  const params = new URLSearchParams({ provider: "gitlab" });
+  try {
+    params.set("host", new URL(x.url).host);
+  } catch (e) {
+    /* no usable URL: let the server pick the default host */
+  }
+  return `?${params}`;
+}
+
 const COLUMNS = {
   repos: [
+    ["Provider", (r) => providerLabel(r), "hide-sm"],
     ["Repo", (r) => r.full_name + (r.private ? " (private)" : "") + (r.archived ? " (archived)" : "")],
     ["Lang", (r) => r.language || "", "hide-sm"],
     ["Stars", (r) => String(r.stars), "num"],
@@ -66,8 +88,9 @@ const COLUMNS = {
     ["Pushed", (r) => date(r.pushed_at), "hide-sm"],
   ],
   pulls: [
+    ["Provider", (p) => providerLabel(p), "hide-sm"],
     ["Repo", (p) => p.repo],
-    ["#", (p) => String(p.number), "num"],
+    ["#", (p) => ref(p), "num"],
     ["Title", (p) => p.title + (p.draft ? " [draft]" : ""), "wrap"],
     ["Author", (p) => p.author, "hide-sm"],
     ["Updated", (p) => date(p.updated_at), "hide-sm"],
@@ -199,6 +222,7 @@ function openRepo(repo) {
   node.append(
     facts([
       ["Name", repo.full_name],
+      ["Provider", providerLabel(repo)],
       ["Visibility", repo.private ? "private" : "public"],
       ["Archived", repo.archived ? "yes" : "no"],
       ["Fork", repo.fork ? "yes" : "no"],
@@ -206,16 +230,16 @@ function openRepo(repo) {
       ["Stars", String(repo.stars)],
       ["Open issues", String(repo.open_issues)],
       ["Last push", repo.pushed_at || "never"],
-      ["GitHub", link(repo.url)],
+      [providerLabel(repo), link(repo.url)],
     ]),
   );
   const localBox = el("div", {}, placeholder("Looking for local clones..."));
   node.append(el("h3", { class: "sub", text: "On this machine" }), localBox);
   const issuesBtn = el("button", { type: "button", text: "Issues" });
-  issuesBtn.addEventListener("click", () => openIssues(repo.full_name));
+  issuesBtn.addEventListener("click", () => openIssues(repo));
   node.append(el("p", {}, issuesBtn));
   push(repo.full_name, node);
-  api(`/api/repos/${repoPath(repo.full_name)}/local`).then(
+  api(`/api/repos/${repoPath(repo.full_name)}/local${scope(repo)}`).then(
     (info) => localBox.replaceChildren(renderLocal(info)),
     (e) => localBox.replaceChildren(placeholder(`Error: ${e.message}`, true)),
   );
@@ -236,8 +260,9 @@ function renderLocal(info) {
   return facts(pairs);
 }
 
-function openIssues(full) {
-  pushLoaded(`Issues: ${full}`, `/api/repos/${repoPath(full)}/issues`, (issues) => {
+function openIssues(repo) {
+  const full = repo.full_name;
+  pushLoaded(`Issues: ${full}`, `/api/repos/${repoPath(full)}/issues${scope(repo)}`, (issues) => {
     if (!issues.length) return placeholder("No open issues.");
     const cols = [
       ["#", (i) => String(i.number), "num"],
@@ -260,7 +285,7 @@ function openIssue(issue) {
       ["Comments", String(issue.comments)],
       ["Updated", issue.updated_at || ""],
       ["Labels", issue.labels.length ? labels : "none"],
-      ["GitHub", link(issue.url)],
+      [providerLabel(issue), link(issue.url)],
     ]),
     el("pre", { text: issue.body || "(no description)" }),
   );
@@ -268,10 +293,10 @@ function openIssue(issue) {
 }
 
 function openRepoPulls(pr) {
-  pushLoaded(`Open PRs: ${pr.repo}`, `/api/repos/${repoPath(pr.repo)}/pulls`, (pulls) => {
+  pushLoaded(`Open PRs: ${pr.repo}`, `/api/repos/${repoPath(pr.repo)}/pulls${scope(pr)}`, (pulls) => {
     if (!pulls.length) return placeholder("No open pull requests.");
     const cols = [
-      ["#", (p) => String(p.number), "num"],
+      ["#", (p) => ref(p), "num"],
       ["Title", (p) => p.title + (p.draft ? " [draft]" : ""), "wrap"],
       ["Author", (p) => p.author, "hide-sm"],
       ["Updated", (p) => date(p.updated_at), "hide-sm"],
@@ -293,11 +318,11 @@ function openPull(p) {
       ["Mergeable", p.mergeable_state || "unknown"],
       ["Created", p.created_at || ""],
       ["Updated", p.updated_at || ""],
-      ["GitHub", link(p.url)],
+      [providerLabel(p), link(p.url)],
     ]),
     el("pre", { text: p.body || "(no description)" }),
   );
-  push(`#${p.number} ${p.title}`, node);
+  push(`${ref(p)} ${p.title}`, node);
 }
 
 $("dlg-back").addEventListener("click", back);
