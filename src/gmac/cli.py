@@ -78,7 +78,7 @@ def sources_list() -> None:
     cfg = _load()
     for s in cfg.sources:
         where = f"{s.provider}" + (f"@{s.host}" if s.host else "")
-        out.print(f"{s.kind:5} {s.name}  [{where}]")
+        out.print(escape(f"{s.kind:5} {s.name}  [{where}]"))
     if not cfg.sources:
         out.print(f"none configured ({config_path()})")
 
@@ -185,17 +185,18 @@ def auth_login(
     token: Annotated[
         bool, typer.Option("--token", help="Paste an API token instead of browser login.")
     ] = False,
+    host: Annotated[str | None, typer.Option("--host", help="Self-hosted GitLab host.")] = None,
 ) -> None:
     """Browser/OAuth login via gh or glab, or store a pasted personal access token in the keychain."""
     if provider not in auth.CLI:
         err.print("[red]provider must be github or gitlab[/red]")
         raise typer.Exit(2)
     if token:
-        auth.store_token(provider, typer.prompt("Token", hide_input=True))
+        auth.store_token(provider, typer.prompt("Token", hide_input=True), host)
         out.print("stored in OS keychain")
         return
     try:
-        code = auth.cli_login(provider)
+        code = auth.cli_login(provider, host)
     except RuntimeError as e:
         err.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(1) from e

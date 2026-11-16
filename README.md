@@ -33,14 +33,14 @@ your login status at the end. Re-run it after pulling to pick up new dependencie
 ```bash
 gmac auth status                    # reuses gh/glab login, env tokens or keychain
 gmac auth login                     # browser login via gh (-p gitlab for glab)
-gmac sources add <your-user>        # add --org for organizations
+gmac sources add <your-user>        # add --org for organizations; -p gitlab for GitLab
 gmac repos                          # or: gmac prs, gmac tui
 gmac gui                            # local web UI at http://127.0.0.1:8765 (read-only)
 gmac mcp                            # stdio MCP server
 scripts/verify.sh --quick
 ```
 
-Auth order: env token (`GMAC_GITHUB_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`), OS keychain, then your `gh`/`glab` session. Details: [docs/SPEC.md §5](docs/SPEC.md). GitLab sources are specified but not built yet. Changes: [CHANGELOG.md](CHANGELOG.md). Never commit tokens.
+Auth order: env token (`GMAC_GITHUB_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`), OS keychain, then your `gh`/`glab` session. Details: [docs/SPEC.md §5](docs/SPEC.md). GitLab works the same way: `gmac sources add mygroup --org -p gitlab` (add `--host gitlab.example.com` for self-hosted). Changes: [CHANGELOG.md](CHANGELOG.md). Never commit tokens.
 
 ## License
 

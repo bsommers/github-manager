@@ -17,7 +17,13 @@
 
 - `scripts/install.sh`: idempotent installer (`--git`, `--install-uv`, `--dry-run`, `--uninstall`).
 
+### Added (GitLab)
+- GitLab provider: projects, merge requests, issues, MR detail; groups with subgroups; self-hosted via `--host`.
+- Local clones with nested remote paths (`grp/sub/proj`), host-aware matching.
+- `gmac sources remove -p`, `gmac auth login --host`; sources are unique per provider+host+name.
+
 ### Fixed
+- Saving a config containing a source without `host` crashed (TOML cannot store `None`).
 - `gmac auth login` always exited 1 after a successful login (`typer.Exit` is a `RuntimeError`).
 - PR titles, repo names and errors containing `[brackets]` were swallowed as Rich markup (CLI) or could crash/blank (TUI).
 - Non-JSON error bodies (e.g. HTML 502) raised `JSONDecodeError` instead of `GitHubError`.
@@ -27,6 +33,6 @@
 - Line and branch coverage gate at 100% (`uv run pytest --cov`); tiers smoke, unit, integration, system, perf, stress, torture.
 
 ### Not yet
-- GitLab provider, native OAuth, cache, PR review status (see SPEC §7, §11).
+- GitHub Enterprise, native OAuth, cache, PR review status (see SPEC §7, §11).
 
 Verification: `scripts/verify.sh --tier smoke,unit,integration,system` -> PASS.

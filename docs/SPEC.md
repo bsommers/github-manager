@@ -65,11 +65,15 @@ org or its repos are silently omitted; `gmac doctor` should detect and say so.
 GitHub **[done]**: repos via `/users/{u}/repos`, `/orgs/{o}/repos`; open PRs via one
 `/search/issues?q=is:pr is:open org:|user:` query per source; pagination to a limit.
 
-GitLab **[next]**: `Source.provider="gitlab"` already exists in the model; `gmac sources add -p gitlab`
-currently exits 2 with a clear message. Build `gitlab.py` (projects via `/groups/{g}/projects`,
-`/users/{u}/projects`; MRs via `/merge_requests?scope=all&state=opened`), mapping into `Repo` and
-`PullRequest`. Add a `provider` field to both models and dispatch in `service.py`.
-Acceptance: same CLI/TUI/MCP output shape for both providers, tests via MockTransport.
+GitLab **[done]**: `gmac sources add <name> [--org] -p gitlab [--host H]` (`--org` = a group, subgroups
+included; nested names like `grp/sub` work). Client `gitlab.py` (REST v4, Bearer token from
+`GMAC_GITLAB_TOKEN`/`GITLAB_TOKEN`, the keychain, or `glab auth token`) maps projects to `Repo`, merge
+requests to `PullRequest`/`PullDetail` (shown as `!12`), issues to `Issue`. Same output shape on every
+surface; `provider` is a field on every model and surfaces route drill-downs by it.
+Known differences: for a GitLab *user* source, PRs are MRs that user authored (GitLab has no
+"MRs in a user's projects" query); `language` is empty (one extra call per project); MR additions and
+deletions are not exposed by the MR endpoint; a source on a self-hosted host needs `--host` and a token
+for that host (`gmac auth login -p gitlab --host H`). GitHub Enterprise hosts are not supported yet.
 
 ## 7. Functional requirements
 

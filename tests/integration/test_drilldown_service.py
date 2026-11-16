@@ -83,7 +83,7 @@ async def test_service_builds_and_closes_own_client(monkeypatch):
             made.append(self)
 
     monkeypatch.setattr(service, "GitHub", Fake)
-    monkeypatch.setattr(service, "resolve_token", lambda provider: "tok")
+    monkeypatch.setattr(service, "resolve_token", lambda provider, host=None: "tok")
     assert len(await service.list_issues("o/r")) == 1
     assert len(await service.list_repo_pulls("o/r")) == 1
     assert (await service.get_pull("o/r", 9)).number == 9

@@ -191,3 +191,37 @@ def test_fsmonitor_hook_is_not_executed(tmp_path):
     st = local.git_status(r)
     assert st.modified == 1
     assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    ("url", "path", "host"),
+    [
+        ("git@gitlab.com:grp/sub/proj.git", "grp/sub/proj", "gitlab.com"),
+        ("https://gitlab.example.com/Grp/Sub/Proj.git", "grp/sub/proj", "gitlab.example.com"),
+        ("ssh://git@gitlab.com:2222/g/p/", "g/p", "gitlab.com"),
+        ("https://user:pw@host.example/o/r", "o/r", "host.example"),
+    ],
+)
+def test_parse_remote_keeps_gitlab_subgroup_paths_and_host(url, path, host):
+    assert local.parse_remote(url) == path
+    assert local.remote_host(url) == host
+
+
+@pytest.mark.parametrize("bad", ["", "garbage", "https://github.com/onlyone", "file:///tmp/x"])
+def test_parse_remote_and_host_reject_garbage(bad):
+    assert local.parse_remote(bad) is None and local.remote_host(bad) is None
+
+
+def test_locate_filters_by_host_when_same_path_on_two_hosts(tmp_path):
+    import subprocess
+
+    for name, url in (("a", "https://github.com/o/r.git"), ("b", "https://gitlab.com/o/r.git")):
+        d = tmp_path / name
+        d.mkdir()
+        subprocess.run(["git", "init", "-q", str(d)], check=True)
+        subprocess.run(["git", "-C", str(d), "remote", "add", "origin", url], check=True)
+    both = local.locate("o/r", [str(tmp_path)])
+    assert len(both.clones) == 2
+    gl = local.locate("o/r", [str(tmp_path)], host="GitLab.com")
+    assert [p.name for p in gl.clones] == ["b"] and gl.remote == "https://gitlab.com/o/r.git"
+    assert local.locate("o/r", [str(tmp_path)], host="nowhere.example").clones == []

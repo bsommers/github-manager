@@ -24,7 +24,7 @@ async def test_service_builds_and_closes_its_own_client(monkeypatch):
         return Spy(token, transport=httpx.MockTransport(handler))
 
     monkeypatch.setattr(service, "GitHub", factory)
-    monkeypatch.setattr(service, "resolve_token", lambda provider: "fake")
+    monkeypatch.setattr(service, "resolve_token", lambda provider, host=None: "fake")
     assert len(await service.list_repos(CFG)) == 1
     assert len(await service.list_pulls(CFG)) == 1
     assert made == ["fake", "fake"] and len(closed) == 2
@@ -43,7 +43,7 @@ async def test_service_closes_client_on_error(monkeypatch):
         "GitHub",
         lambda t: Spy(t, transport=httpx.MockTransport(lambda r: httpx.Response(500, json={}))),
     )
-    monkeypatch.setattr(service, "resolve_token", lambda provider: None)
+    monkeypatch.setattr(service, "resolve_token", lambda provider, host=None: None)
     with pytest.raises(Exception, match="500"):
         await service.list_repos(CFG)
     assert closed == [1]

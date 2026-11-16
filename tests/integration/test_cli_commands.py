@@ -62,7 +62,7 @@ def test_sources_add_list_remove_flow(env):
     assert run(cli.app, ["sources", "add", "me"]).exit_code == 0
     assert run(cli.app, ["sources", "add", "acme", "--org"]).exit_code == 0
     out = run(cli.app, ["sources", "list"]).output
-    assert "user  me" in out and "org   acme" in out
+    assert "user  me  [github]" in out and "org   acme  [github]" in out
     assert run(cli.app, ["sources", "remove", "ME"]).exit_code == 0
     assert "user  me" not in run(cli.app, ["sources", "list"]).output
 
@@ -122,21 +122,21 @@ def test_auth_status_never_prints_token(env, monkeypatch):
 
 def test_auth_login_token_stores_in_keychain(env, monkeypatch):
     stored = []
-    monkeypatch.setattr(auth, "store_token", lambda p, t: stored.append((p, t)))
+    monkeypatch.setattr(auth, "store_token", lambda p, t, h=None: stored.append((p, t, h)))
     r = run(cli.app, ["auth", "login", "-p", "gitlab", "--token"], input="fake-pat\n")
-    assert r.exit_code == 0 and stored == [("gitlab", "fake-pat")]
+    assert r.exit_code == 0 and stored == [("gitlab", "fake-pat", None)]
     assert "fake-pat" not in r.output  # hidden prompt
 
 
 def test_auth_login_browser_delegates_and_propagates_exit(env, monkeypatch):
-    monkeypatch.setattr(auth, "cli_login", lambda p: 0)
+    monkeypatch.setattr(auth, "cli_login", lambda p, h=None: 0)
     assert run(cli.app, ["auth", "login"]).exit_code == 0
-    monkeypatch.setattr(auth, "cli_login", lambda p: 3)
+    monkeypatch.setattr(auth, "cli_login", lambda p, h=None: 3)
     assert run(cli.app, ["auth", "login"]).exit_code == 3
 
 
 def test_auth_login_missing_cli_and_bad_provider(env, monkeypatch):
-    def missing(p):
+    def missing(p, h=None):
         raise RuntimeError("`gh` not installed")
 
     monkeypatch.setattr(auth, "cli_login", missing)
@@ -162,9 +162,23 @@ def test_cli_main_module_invokes_app(monkeypatch, capsys):
     assert "Usage" in capsys.readouterr().out
 
 
-def test_gitlab_source_rejected_with_exit_2(env):
-    r = run(cli.app, ["sources", "add", "x", "-p", "gitlab"])
-    assert r.exit_code == 2 and "not implemented" in r.output
+def test_gitlab_source_with_host_is_saved_and_listed(env):
+    r = run(
+        cli.app, ["sources", "add", "grp/sub", "--org", "-p", "gitlab", "--host", "gl.example.com"]
+    )
+    assert r.exit_code == 0
+    assert "org   grp/sub  [gitlab@gl.example.com]" in run(cli.app, ["sources", "list"]).output
+    # same name on another provider is a different source
+    assert run(cli.app, ["sources", "add", "grp/sub", "--org"]).exit_code == 0
+    assert run(cli.app, ["sources", "list"]).output.count("grp/sub") == 2
+    assert run(cli.app, ["sources", "remove", "grp/sub", "-p", "gitlab"]).exit_code == 0
+    assert "[github]" in run(cli.app, ["sources", "list"]).output
+
+
+def test_sources_add_validation(env):
+    assert run(cli.app, ["sources", "add", "x", "-p", "bitbucket"]).exit_code == 2
+    r = run(cli.app, ["sources", "add", "x", "--host", "h.example.com"])
+    assert r.exit_code == 2 and "only supported for gitlab" in r.output
 
 
 def test_sources_list_empty_hint(env):
@@ -188,3 +202,18 @@ def test_bracket_text_is_shown_literally_not_eaten_as_markup(env, monkeypatch):
 
 def test_cli_main_import_does_not_run_app():
     runpy.run_module("gmac.cli_main", run_name="not_main")
+
+
+def test_auth_login_passes_host_through(env, monkeypatch):
+    seen = []
+    monkeypatch.setattr(auth, "cli_login", lambda p, h=None: seen.append((p, h)) or 0)
+    monkeypatch.setattr(auth, "store_token", lambda p, t, h=None: seen.append((p, t, h)))
+    assert (
+        run(cli.app, ["auth", "login", "-p", "gitlab", "--host", "gl.example.com"]).exit_code == 0
+    )
+    run(
+        cli.app,
+        ["auth", "login", "-p", "gitlab", "--host", "gl.example.com", "--token"],
+        input="fake\n",
+    )
+    assert seen == [("gitlab", "gl.example.com"), ("gitlab", "fake", "gl.example.com")]

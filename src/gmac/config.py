@@ -41,7 +41,7 @@ class Config(BaseModel):
     def save(self, path: Path | None = None) -> Path:
         path = path or config_path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(tomli_w.dumps(self.model_dump(mode="json")))
+        path.write_text(tomli_w.dumps(self.model_dump(mode="json", exclude_none=True)))
         return path
 
     def add(self, source: Source) -> None:
