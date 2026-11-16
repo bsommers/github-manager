@@ -8,7 +8,7 @@ from textual.widgets import DataTable, Footer, Header, TabbedContent, TabPane
 from . import service
 from .config import Config
 from .models import PullRequest, Repo
-from .screens import GmacTable, PullsScreen, RepoScreen
+from .screens import GmacTable, PullsScreen, RepoScreen, host_of, num, tag
 
 
 class GmacApp(App):
@@ -44,10 +44,10 @@ class GmacApp(App):
 
     def on_mount(self) -> None:
         self.query_one("#repo-table", DataTable).add_columns(
-            "repo", "lang", "★", "issues", "pushed"
+            "src", "repo", "lang", "★", "issues", "pushed"
         )
         self.query_one("#pr-table", DataTable).add_columns(
-            "repo", "#", "title", "author", "updated"
+            "src", "repo", "#", "title", "author", "updated"
         )
         self.query_one("#repo-table", DataTable).focus()
         self.action_refresh()
@@ -61,7 +61,8 @@ class GmacApp(App):
         if event.data_table.id == "repo-table":
             self.push_screen(RepoScreen(self.repos[i], self.cfg))
         else:
-            self.push_screen(PullsScreen(self.prs[i].repo))
+            p = self.prs[i]
+            self.push_screen(PullsScreen(p.repo, p.provider, host_of(p.url)))
 
     def action_refresh(self) -> None:
         self.sub_title = "loading…"
@@ -84,6 +85,7 @@ class GmacApp(App):
                 *map(
                     Text,
                     (
+                        tag(r.provider),
                         r.full_name,
                         r.language or "",
                         str(r.stars),
@@ -98,8 +100,9 @@ class GmacApp(App):
                 *map(
                     Text,
                     (
+                        tag(p.provider),
                         p.repo,
-                        str(p.number),
+                        num(p.provider, p.number),
                         p.title,
                         p.author,
                         p.updated_at.strftime("%Y-%m-%d") if p.updated_at else "",

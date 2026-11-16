@@ -24,7 +24,8 @@ BAD = "[bold]x[/bold] [/bad] [link=http://evil]t"
 
 
 def repo(name="o/r", **kw):
-    return Repo(full_name=name, owner="o", url=f"https://github.com/{name}", **kw)
+    kw = {"url": f"https://github.com/{name}", **kw}
+    return Repo(full_name=name, owner="o", **kw)
 
 
 def pr(n=1, repo_="o/r", title="t"):
@@ -379,3 +380,82 @@ async def test_ctrl_p_palette_still_available(stub):
         await pilot.press("escape")
         await pilot.pause(0.2)
         assert type(app.screen).__name__ == "Screen"
+
+
+def test_helpers():
+    from gmac.screens import host_of, num, tag
+
+    assert num("github", 12) == "#12" and num("gitlab", 12) == "!12"
+    assert tag("github") == "gh" and tag("gitlab") == "gl" and tag("other") == "other"
+    assert host_of("https://gl.example.com:8443/g/p") == "gl.example.com"
+    assert host_of("") is None
+    assert host_of("http://[bad") is None
+
+
+async def test_gitlab_drilldown_passes_provider_and_host(stub, monkeypatch):
+    calls = []
+
+    def rec(name, key):
+        async def f(*a, **k):
+            calls.append((name, a, k))
+            return stub[key]
+
+        return f
+
+    for n, k in (
+        ("local_info", "local"),
+        ("list_issues", "issues"),
+        ("list_repo_pulls", "pulls"),
+        ("get_pull", "pull"),
+    ):
+        monkeypatch.setattr(service, n, rec(n, k))
+    gl = "https://gl.example.com/g/s/p"
+    stub["repos"] = [
+        repo("g/s/p", provider="gitlab", url=gl),
+        repo("g/s/p"),  # same path on GitHub must not collide
+    ]
+    stub["prs"] = [
+        PullRequest(provider="gitlab", repo="g/s/p", number=12, title="t", author="a", url=gl)
+    ]
+    stub["issues"] = [issue(5, provider="gitlab")]
+    stub["pulls"] = [detail(number=12, provider="gitlab")]
+    stub["pull"] = detail(number=12, provider="gitlab")
+    app = tui.GmacApp(CFG)
+    async with app.run_test() as pilot:
+        await pilot.pause(0.3)
+        rt = app.query_one("#repo-table", DataTable)
+        assert [rt.get_row_at(i)[0].plain for i in range(2)] == ["gl", "gh"]
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        assert "[gl] g/s/p" in txt(app, "#facts")
+        await pilot.press("i")
+        await pilot.pause(0.3)
+        t = app.screen.query_one("#issue-table", DataTable)
+        assert t.get_row_at(0)[0].plain == "#5"  # issues keep '#'
+        await pilot.press("escape", "escape")
+        app.query_one(TabbedContent).active = "prs"
+        await pilot.pause(0.2)
+        pt = app.query_one("#pr-table", DataTable)
+        assert pt.get_row_at(0)[0].plain == "gl" and pt.get_row_at(0)[2].plain == "!12"
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        assert app.screen.query_one("#repo-pr-table", DataTable).get_row_at(0)[0].plain == "!12"
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        assert "!12 T" in txt(app, "#head") and "[gl]" in txt(app, "#head")
+    kw = {"provider": "gitlab", "host": "gl.example.com"}
+    by = {n: (a, k) for n, a, k in calls}
+    assert by["local_info"][1] == {"host": "gl.example.com"}
+    assert by["list_issues"] == (("g/s/p",), kw)
+    assert by["list_repo_pulls"] == (("g/s/p",), kw)
+    assert by["get_pull"] == (("g/s/p", 12), kw)
+
+
+async def test_gitlab_repo_without_url_has_no_open_link(stub):
+    stub["repos"] = [repo("g/p", provider="gitlab", url="")]
+    app = tui.GmacApp(CFG)
+    async with app.run_test() as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        assert app.screen.url == ""

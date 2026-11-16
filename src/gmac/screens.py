@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from urllib.parse import urlparse
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -37,6 +38,26 @@ class GmacTable(DataTable):
 
     def action_last_row(self) -> None:
         self.move_cursor(row=self.row_count - 1)
+
+
+PROVIDER_TAG = {"github": "gh", "gitlab": "gl"}
+
+
+def tag(provider: str) -> str:
+    return PROVIDER_TAG.get(provider, provider)
+
+
+def host_of(url: str) -> str | None:
+    """Hostname of an item URL (None when empty/unparseable); picks the GitLab instance."""
+    try:
+        return urlparse(url).hostname
+    except ValueError:
+        return None
+
+
+def num(provider: str, n: int) -> str:
+    """GitHub PRs/issues are '#12'; GitLab merge requests are '!12' (issues keep '#')."""
+    return f"{'!' if provider == 'gitlab' else '#'}{n}"
 
 
 def _when(dt: datetime | None) -> str:
@@ -74,7 +95,9 @@ class RepoScreen(_Modal):
         super().__init__()
         self.repo = repo
         self.cfg = cfg
-        self.url = repo.url or f"https://github.com/{repo.full_name}"
+        self.url = repo.url or (
+            "" if repo.provider == "gitlab" else f"https://github.com/{repo.full_name}"
+        )
 
     def compose(self) -> ComposeResult:
         r = self.repo
@@ -84,7 +107,7 @@ class RepoScreen(_Modal):
             if on
         ]
         facts = Text()
-        facts.append(r.full_name + "\n", style="bold")
+        facts.append(f"[{tag(r.provider)}] {r.full_name}\n", style="bold")
         facts.append(
             f"language: {r.language or '-'}   stars: {r.stars}   open issues: {r.open_issues}\n"
         )
@@ -102,7 +125,9 @@ class RepoScreen(_Modal):
 
     async def _load(self) -> None:
         try:
-            info = await service.local_info(self.cfg, self.repo.full_name)
+            info = await service.local_info(
+                self.cfg, self.repo.full_name, host=host_of(self.repo.url)
+            )
         except Exception as e:
             self._status(f"error: {e}")
             return
@@ -125,7 +150,9 @@ class RepoScreen(_Modal):
         return "\n".join(lines)
 
     def action_issues(self) -> None:
-        self.app.push_screen(IssuesScreen(self.repo.full_name))
+        self.app.push_screen(
+            IssuesScreen(self.repo.full_name, self.repo.provider, host_of(self.repo.url))
+        )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
@@ -133,14 +160,16 @@ class RepoScreen(_Modal):
 
 
 class IssuesScreen(_Modal):
-    def __init__(self, repo: str):
+    def __init__(self, repo: str, provider: str = "github", host: str | None = None):
         super().__init__()
         self.repo = repo
+        self.provider = provider
+        self.host = host
         self.issues: list[Issue] = []
 
     def compose(self) -> ComposeResult:
         with Vertical(id="box"):
-            yield Static(Text(f"Issues: {self.repo}", style="bold"))
+            yield Static(Text(f"Issues [{tag(self.provider)}]: {self.repo}", style="bold"))
             yield Static(Text("loading…"), id="status")
             yield GmacTable(id="issue-table", cursor_type="row", zebra_stripes=True)
 
@@ -152,7 +181,9 @@ class IssuesScreen(_Modal):
 
     async def _load(self) -> None:
         try:
-            self.issues = await service.list_issues(self.repo)
+            self.issues = await service.list_issues(
+                self.repo, provider=self.provider, host=self.host
+            )
         except Exception as e:
             self._status(f"error: {e}")
             return
@@ -162,7 +193,7 @@ class IssuesScreen(_Modal):
                 *map(
                     Text,
                     (
-                        str(x.number),
+                        f"#{x.number}",
                         x.title,
                         x.author,
                         ", ".join(x.labels),
@@ -190,9 +221,9 @@ class IssueScreen(_Modal):
     def compose(self) -> ComposeResult:
         x = self.issue
         head = Text()
-        head.append(f"#{x.number} {x.title}\n", style="bold")
+        head.append(f"{f'#{x.number}'} {x.title}\n", style="bold")
         head.append(
-            f"{x.repo}  by {x.author}  comments {x.comments}  updated {_when(x.updated_at)}\n"
+            f"[{tag(x.provider)}] {x.repo}  by {x.author}  comments {x.comments}  updated {_when(x.updated_at)}\n"
         )
         head.append(f"labels: {', '.join(x.labels) or '-'}")
         with Vertical(id="box"):
@@ -203,14 +234,18 @@ class IssueScreen(_Modal):
 
 
 class PullsScreen(_Modal):
-    def __init__(self, repo: str):
+    def __init__(self, repo: str, provider: str = "github", host: str | None = None):
         super().__init__()
         self.repo = repo
+        self.provider = provider
+        self.host = host
         self.pulls: list[PullDetail] = []
 
     def compose(self) -> ComposeResult:
         with Vertical(id="box"):
-            yield Static(Text(f"Open pull requests: {self.repo}", style="bold"))
+            yield Static(
+                Text(f"Open pull requests [{tag(self.provider)}]: {self.repo}", style="bold")
+            )
             yield Static(Text("loading…"), id="status")
             yield GmacTable(id="repo-pr-table", cursor_type="row", zebra_stripes=True)
 
@@ -222,7 +257,9 @@ class PullsScreen(_Modal):
 
     async def _load(self) -> None:
         try:
-            self.pulls = await service.list_repo_pulls(self.repo)
+            self.pulls = await service.list_repo_pulls(
+                self.repo, provider=self.provider, host=self.host
+            )
         except Exception as e:
             self._status(f"error: {e}")
             return
@@ -232,7 +269,7 @@ class PullsScreen(_Modal):
                 *map(
                     Text,
                     (
-                        str(p.number),
+                        num(p.provider, p.number),
                         p.title,
                         p.author,
                         "draft" if p.draft else "",
@@ -246,16 +283,18 @@ class PullsScreen(_Modal):
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         event.stop()
         p = self.pulls[int(str(event.row_key.value))]
-        self.app.push_screen(PullScreen(self.repo, p.number))
+        self.app.push_screen(PullScreen(self.repo, p.number, self.provider, self.host))
 
 
 class PullScreen(_Modal):
     BINDINGS = [Binding("escape", "close", "Back"), Binding("o", "open", "Open in browser")]
 
-    def __init__(self, repo: str, number: int):
+    def __init__(self, repo: str, number: int, provider: str = "github", host: str | None = None):
         super().__init__()
         self.repo = repo
         self.number = number
+        self.provider = provider
+        self.host = host
 
     def compose(self) -> ComposeResult:
         with Vertical(id="box"):
@@ -270,15 +309,17 @@ class PullScreen(_Modal):
 
     async def _load(self) -> None:
         try:
-            p = await service.get_pull(self.repo, self.number)
+            p = await service.get_pull(
+                self.repo, self.number, provider=self.provider, host=self.host
+            )
         except Exception as e:
             self._status(f"error: {e}")
             return
         self.url = p.url
         self._status("")
         head = Text()
-        head.append(f"#{p.number} {p.title}\n", style="bold")
-        head.append(f"{p.repo}  by {p.author}  {p.head} -> {p.base}\n")
+        head.append(f"{num(p.provider, p.number)} {p.title}\n", style="bold")
+        head.append(f"[{tag(p.provider)}] {p.repo}  by {p.author}  {p.head} -> {p.base}\n")
         head.append(f"draft: {'yes' if p.draft else 'no'}  mergeable: {p.mergeable_state or '-'}\n")
         head.append(f"created {_when(p.created_at)}  updated {_when(p.updated_at)}\n")
         head.append(
