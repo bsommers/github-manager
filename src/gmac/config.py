@@ -16,6 +16,10 @@ def config_path() -> Path:
     return Path(override) if override else Path(user_config_dir("gmac")) / "config.toml"
 
 
+def _key(s: Source) -> tuple[str, str, str]:
+    return (s.provider, (s.host or "").lower(), s.name.lower())
+
+
 class ConfigError(ValueError):
     """config.toml exists but cannot be used."""
 
@@ -41,10 +45,14 @@ class Config(BaseModel):
         return path
 
     def add(self, source: Source) -> None:
-        if not any(s.name.lower() == source.name.lower() for s in self.sources):
+        if not any(_key(s) == _key(source) for s in self.sources):
             self.sources.append(source)
 
-    def remove(self, name: str) -> bool:
+    def remove(self, name: str, provider: str | None = None) -> bool:
         before = len(self.sources)
-        self.sources = [s for s in self.sources if s.name.lower() != name.lower()]
+        self.sources = [
+            s
+            for s in self.sources
+            if not (s.name.lower() == name.lower() and provider in (None, s.provider))
+        ]
         return len(self.sources) != before

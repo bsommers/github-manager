@@ -11,17 +11,32 @@ from pathlib import Path
 from .models import GitStatus, LocalInfo
 
 SKIP = {"node_modules", ".venv", "venv", "target", "__pycache__", ".cache", "Library"}
-_REMOTE = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$")
+_SCP = re.compile(r"^(?:[^@/]+@)?(?P<host>[^:/]+):(?P<path>[^/].*)$")  # git@host:group/proj.git
+_URL = re.compile(r"^[a-z+]+://(?:[^@/]+@)?(?P<host>[^:/]+)(?::\d+)?/(?P<path>.+)$", re.I)
 _BRANCH = re.compile(
     r"^## (?:No commits yet on |Initial commit on )?(?P<b>HEAD \(no branch\)|[^. ]+(?:\.[^. ]+)*?)"
     r"(?:\.\.\.\S+)?(?: \[(?P<t>[^\]]+)\])?$"
 )
 
 
+def _split_remote(url: str) -> tuple[str, str] | None:
+    url = url.strip()
+    m = _URL.match(url) or _SCP.match(url)
+    if not m:
+        return None
+    path = re.sub(r"(\.git)?/*$", "", m["path"])
+    return (m["host"].lower(), path) if "/" in path else None
+
+
 def parse_remote(url: str) -> str | None:
-    """'git@github.com:o/r.git' or 'https://github.com/o/r' -> 'o/r' (lowercased)."""
-    m = _REMOTE.search(url.strip())
-    return f"{m[1]}/{m[2]}".lower() if m else None
+    """'git@github.com:o/r.git' -> 'o/r'; GitLab subgroups keep the full path 'g/sub/p' (lowercased)."""
+    parts = _split_remote(url)
+    return parts[1].lower() if parts else None
+
+
+def remote_host(url: str) -> str | None:
+    parts = _split_remote(url)
+    return parts[0] if parts else None
 
 
 def read_origin(repo: Path) -> str | None:
@@ -89,9 +104,11 @@ def git_status(path: Path) -> GitStatus:
     return st
 
 
-def locate(full_name: str, roots: list[str]) -> LocalInfo:
+def locate(full_name: str, roots: list[str], host: str | None = None) -> LocalInfo:
     index = scan([Path(r).expanduser() for r in roots])
-    hits = index.get(full_name.lower())
+    hits = index.get(full_name.lower(), [])
+    if host:
+        hits = [h for h in hits if remote_host(h[1]) == host.lower()]
     if not hits:
         return LocalInfo()
     info = LocalInfo(clones=[p for p, _ in hits], remote=hits[0][1])

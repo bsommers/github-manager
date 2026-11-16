@@ -13,9 +13,11 @@ class Source(BaseModel):
     name: str
     kind: Literal["user", "org"] = "user"
     provider: Literal["github", "gitlab"] = "github"
+    host: str | None = None  # self-hosted GitLab; None = the provider's public host
 
 
 class Repo(BaseModel):
+    provider: Literal["github", "gitlab"] = "github"
     full_name: str
     owner: str
     private: bool = False
@@ -29,6 +31,7 @@ class Repo(BaseModel):
 
 
 class PullRequest(BaseModel):
+    provider: Literal["github", "gitlab"] = "github"
     repo: str
     number: int
     title: str
@@ -39,6 +42,7 @@ class PullRequest(BaseModel):
 
 
 class Issue(BaseModel):
+    provider: Literal["github", "gitlab"] = "github"
     repo: str
     number: int
     title: str

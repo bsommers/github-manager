@@ -45,22 +45,29 @@ def _run(coro):
 @sources_app.command("add")
 def sources_add(
     name: str,
-    org: Annotated[bool, typer.Option("--org")] = False,
+    org: Annotated[bool, typer.Option("--org", help="An organization (GitLab: a group).")] = False,
     provider: Annotated[str, typer.Option("--provider", "-p", help="github or gitlab")] = "github",
+    host: Annotated[str | None, typer.Option("--host", help="Self-hosted GitLab host.")] = None,
 ) -> None:
     """Track a user (default) or organization/group."""
-    if provider == "gitlab":
-        err.print("[red]gitlab sources are specced (docs/SPEC.md §6) but not implemented yet[/red]")
+    if provider not in auth.CLI:
+        err.print("[red]provider must be github or gitlab[/red]")
+        raise typer.Exit(2)
+    if host and provider != "gitlab":
+        err.print("[red]--host is only supported for gitlab[/red]")
         raise typer.Exit(2)
     cfg = _load()
-    cfg.add(Source(name=name, kind="org" if org else "user", provider=provider))
+    cfg.add(Source(name=name, kind="org" if org else "user", provider=provider, host=host))
     out.print(f"saved to {cfg.save()}")
 
 
 @sources_app.command("remove")
-def sources_remove(name: str) -> None:
+def sources_remove(
+    name: str,
+    provider: Annotated[str | None, typer.Option("--provider", "-p")] = None,
+) -> None:
     cfg = _load()
-    if not cfg.remove(name):
+    if not cfg.remove(name, provider):
         err.print(f"[red]not tracked:[/red] {name}")
         raise typer.Exit(1)
     cfg.save()
@@ -70,7 +77,8 @@ def sources_remove(name: str) -> None:
 def sources_list() -> None:
     cfg = _load()
     for s in cfg.sources:
-        out.print(f"{s.kind:5} {s.name}")
+        where = f"{s.provider}" + (f"@{s.host}" if s.host else "")
+        out.print(f"{s.kind:5} {s.name}  [{where}]")
     if not cfg.sources:
         out.print(f"none configured ({config_path()})")
 
