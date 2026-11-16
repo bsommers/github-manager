@@ -128,7 +128,7 @@ async def test_tui_renders_bracket_titles_literally(monkeypatch):
         await pilot.pause(0.4)
         table = app.query_one("#pr-table")
         assert app.sub_title.startswith("0 repos")
-        assert table.get_row_at(0)[2].plain == "[WIP] [/bad] x"
+        assert table.get_row_at(0)[3].plain == "[WIP] [/bad] x"
 
 
 async def test_ctrl_p_toggles_command_palette(monkeypatch):
