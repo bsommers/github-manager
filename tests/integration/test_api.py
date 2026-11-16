@@ -82,7 +82,7 @@ def client(tmp_path):
 
 def test_sources(client):
     assert client.get("/api/sources").json() == [
-        {"name": "o", "kind": "user", "provider": "github"}
+        {"name": "o", "kind": "user", "provider": "github", "host": None}
     ]
 
 
@@ -120,8 +120,8 @@ def test_local_no_clone(client):
 
 
 def test_local_with_status(client, monkeypatch):
-    async def fake(cfg, full):
-        assert full == "o/r"
+    async def fake(cfg, full, host=None):
+        assert full == "o/r" and host is None
         return LocalInfo(
             clones=["/home/me/src/r"], remote="o/r", status=GitStatus(branch="main", modified=1)
         )
@@ -141,7 +141,7 @@ def test_github_error_maps_to_502_json(client):
 
 def test_network_failure_maps_to_502(client):
     r = client.get("/api/repos/o/down/issues")
-    assert r.status_code == 502 and r.json() == {"error": "could not reach GitHub"}
+    assert r.status_code == 502 and r.json() == {"error": "could not reach the provider"}
 
 
 def test_service_value_error_maps_to_400(client):
