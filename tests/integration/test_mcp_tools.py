@@ -35,7 +35,7 @@ async def test_tools_return_structured_data_and_pass_args(patched):
         src = await c.call_tool("list_sources", {})
         repos = await c.call_tool("list_repos", {"source": "o", "include_archived": True})
         prs = await c.call_tool("list_pull_requests", {})
-    assert src.data == [{"name": "o", "kind": "org", "provider": "github"}]
+    assert src.data == [{"name": "o", "kind": "org", "provider": "github", "host": None}]
     assert repos.structured_content["result"][0]["full_name"] == "o/r"
     assert prs.structured_content["result"][0]["number"] == 1
     assert patched == [("repos", "o", True), ("prs", None)]
