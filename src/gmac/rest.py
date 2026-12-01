@@ -11,6 +11,16 @@ class ProviderError(RuntimeError):
     """Any failure talking to a git hosting provider; surfaces catch this one type."""
 
 
+# Failures that degrade optional data (review/CI state) to "unknown" instead of failing a view.
+SOFT_ERRORS = (
+    ProviderError,
+    httpx.HTTPError,
+    ValueError,
+    AttributeError,
+    TypeError,
+)  # + malformed JSON
+
+
 class RestClient:
     error_cls: type[ProviderError] = ProviderError
     list_key: str | None = None  # key wrapping the list in paged responses (GitHub search: "items")

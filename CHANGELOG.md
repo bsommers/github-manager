@@ -17,6 +17,9 @@
 
 - `scripts/install.sh`: idempotent installer (`--git`, `--install-uv`, `--dry-run`, `--uninstall`).
 
+### Added (review and CI status, F7)
+- `PullRequest.review` and `.ci` (`unknown` when the lookup fails). Detail views always fill them; list views are opt-in and capped to bound API calls: `gmac prs --status [--status-limit N]`, MCP `list_pull_requests(with_status, status_limit)`, GUI/API `?status=true`, TUI review/ci columns (10 newest). `get_pull_request` returns both.
+
 ### Added (GitLab)
 - GitLab provider: projects, merge requests, issues, MR detail; groups with subgroups; self-hosted via `--host`.
 - Local clones with nested remote paths (`grp/sub/proj`), host-aware matching.

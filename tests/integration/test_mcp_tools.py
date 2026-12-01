@@ -16,7 +16,7 @@ def patched(monkeypatch):
         calls.append(("repos", source, archived))
         return [Repo(full_name="o/r", owner="o", stars=5)]
 
-    async def pulls(cfg, source=None):
+    async def pulls(cfg, source=None, **k):
         calls.append(("prs", source))
         return [PullRequest(repo="o/r", number=1, title="t", author="a")]
 

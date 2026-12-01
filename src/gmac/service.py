@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Protocol
+from urllib.parse import urlparse
 
 from . import local
 from .auth import default_host, resolve_token
@@ -13,6 +14,7 @@ from .config import Config
 from .github import GitHub
 from .gitlab import GitLab
 from .models import Issue, LocalInfo, PullDetail, PullRequest, Repo, Source
+from .rest import SOFT_ERRORS
 
 
 class Provider(Protocol):
@@ -89,18 +91,54 @@ async def list_repos(
     return sorted(repos, key=lambda r: r.pushed_at.timestamp() if r.pushed_at else 0, reverse=True)
 
 
+# Review/CI state costs 2-4 API calls per PR, so list views enrich only the newest PRs, opt-in.
+MAX_STATUS_LIMIT = 50
+_STATUS_CONCURRENCY = 5
+
+
+def _gitlab_host(p: PullRequest) -> str | None:
+    """Self-hosted GitLab instance an item lives on, from its URL (GitHub: None)."""
+    if p.provider != "gitlab":
+        return None
+    try:
+        return urlparse(p.url).hostname
+    except ValueError:
+        return None
+
+
+async def _with_status(c: Clients, prs: list[PullRequest], limit: int) -> list[PullRequest]:
+    """Fill review/CI on the first `limit` PRs (bounded concurrency); failures become 'unknown'."""
+    sem = asyncio.Semaphore(_STATUS_CONCURRENCY)
+
+    async def one(p: PullRequest) -> PullRequest:
+        async with sem:
+            try:
+                d = await c.get(p.provider, _gitlab_host(p)).pull(p.repo, p.number)
+            except SOFT_ERRORS:
+                return p.model_copy(update={"review": "unknown", "ci": "unknown"})
+        return p.model_copy(update={"review": d.review, "ci": d.ci})
+
+    head = await asyncio.gather(*(one(p) for p in prs[:limit]))
+    return [*head, *prs[limit:]]
+
+
 async def list_pulls(
     cfg: Config,
     source: str | None = None,
     gh: Provider | None = None,
     gl: Provider | None = None,
+    *,
+    status_limit: int = 0,
 ) -> list[PullRequest]:
+    """Open PRs, newest first. `status_limit` > 0 adds review/CI state to that many newest PRs."""
     async with _clients(gh, gl) as c:
         groups = await asyncio.gather(
             *(c.get(s.provider, s.host).pulls(s) for s in _sources(cfg, source))
         )
-    prs = [p for g in groups for p in g]
-    return sorted(prs, key=lambda p: p.updated_at.timestamp() if p.updated_at else 0, reverse=True)
+        prs = [p for g in groups for p in g]
+        prs.sort(key=lambda p: p.updated_at.timestamp() if p.updated_at else 0, reverse=True)
+        limit = min(max(status_limit, 0), MAX_STATUS_LIMIT)
+        return await _with_status(c, prs, limit) if limit else prs
 
 
 async def local_info(cfg: Config, full_name: str, *, host: str | None = None) -> LocalInfo:

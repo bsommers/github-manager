@@ -10,6 +10,9 @@ from .config import Config
 from .models import PullRequest, Repo
 from .screens import GmacTable, PullsScreen, RepoScreen, host_of, num, tag
 
+# Review/CI state is fetched for the newest PRs only; the rest show "-" (see service.list_pulls).
+TUI_STATUS_LIMIT = 10
+
 
 class GmacApp(App):
     TITLE = "GMAC"
@@ -47,7 +50,7 @@ class GmacApp(App):
             "src", "repo", "lang", "★", "issues", "pushed"
         )
         self.query_one("#pr-table", DataTable).add_columns(
-            "src", "repo", "#", "title", "author", "updated"
+            "src", "repo", "#", "title", "author", "updated", "review", "ci"
         )
         self.query_one("#repo-table", DataTable).focus()
         self.action_refresh()
@@ -71,7 +74,7 @@ class GmacApp(App):
     async def _load(self) -> None:
         try:
             repos = await service.list_repos(self.cfg)
-            prs = await service.list_pulls(self.cfg)
+            prs = await service.list_pulls(self.cfg, status_limit=TUI_STATUS_LIMIT)
         except Exception as e:
             self.sub_title = f"error: {e}"
             return
@@ -106,6 +109,8 @@ class GmacApp(App):
                         p.title,
                         p.author,
                         p.updated_at.strftime("%Y-%m-%d") if p.updated_at else "",
+                        p.review or "-",
+                        p.ci or "-",
                     ),
                 ),
                 key=str(i),

@@ -85,7 +85,7 @@ for that host (`gmac auth login -p gitlab --host H`). GitHub Enterprise hosts ar
 | F4 | `--json` output on list commands for scripting/agents | done |
 | F5 | TUI: Repos and PR tabs, refresh `r`, quit `q`, status line with counts | done |
 | F6 | MCP tools: `list_sources`, `list_repos`, `list_pull_requests`, `repo_local_info`, `list_issues`, `list_repo_pull_requests`, `get_pull_request` (read-only; stdio, `--http`) | done |
-| F7 | PR review status (approved / changes requested / CI state) per PR | next |
+| F7 | PR review status: `review` (approved / changes_requested / review_required / none / unknown) and `ci` (success / failure / pending / none / unknown) on PRs. Always filled by the detail view (`get_pull_request`, TUI/GUI detail). List views are opt-in and bounded: `gmac prs --status [--status-limit N]`, MCP `list_pull_requests(with_status=true, status_limit=N)`, GUI `/api/pulls?status=true` (20 newest), TUI (10 newest); hard cap 50, 5 concurrent. Cost per PR: GitHub 4 calls (PR, reviews, commit status, check runs), GitLab 2 (MR with `head_pipeline`, approvals; `requested_changes` merge status skips the second). Failed or denied lookups give `unknown`, never an error. Per-repo PR lists (`list_repo_pull_requests`) are never enriched. `review_required` is GitLab-only (approvals pending); GitHub reports `none` when nobody has reviewed | done |
 | F8 | Local SQLite cache with TTL and ETag conditional requests (rate limits, speed) | next |
 | F9 | Filters: language, stale >N days, has-open-PRs, fork, private | next |
 | F10 | TUI drill-downs: Enter on repo opens detail (local dir, remote, git status, issues); Enter on PR lists the repo's PRs then PR details; clickable URLs, scrolling | done (filter and source switcher next) |

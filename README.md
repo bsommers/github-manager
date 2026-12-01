@@ -34,7 +34,7 @@ your login status at the end. Re-run it after pulling to pick up new dependencie
 gmac auth status                    # reuses gh/glab login, env tokens or keychain
 gmac auth login                     # browser login via gh (-p gitlab for glab)
 gmac sources add <your-user>        # add --org for organizations; -p gitlab for GitLab
-gmac repos                          # or: gmac prs, gmac tui
+gmac repos                          # or: gmac prs [--status] (review + CI state), gmac tui
 gmac gui                            # local web UI at http://127.0.0.1:8765 (read-only)
 gmac mcp                            # stdio MCP server
 scripts/verify.sh --quick

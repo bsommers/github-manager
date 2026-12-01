@@ -43,7 +43,7 @@ def env(tmp_path, monkeypatch):
         env.calls.append(("repos", source, archived))
         return REPOS
 
-    async def pulls(cfg, source=None):
+    async def pulls(cfg, source=None, **k):
         env.calls.append(("prs", source))
         return PRS
 
@@ -186,7 +186,7 @@ def test_sources_list_empty_hint(env):
 
 
 def test_bracket_text_is_shown_literally_not_eaten_as_markup(env, monkeypatch):
-    async def pulls(cfg, source=None):
+    async def pulls(cfg, source=None, **k):
         return [PullRequest(repo="o/[x]", number=1, title="[WIP] fix [/oops]", author="a[b]")]
 
     async def boom(cfg, source=None, archived=False):
