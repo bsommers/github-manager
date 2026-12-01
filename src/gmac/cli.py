@@ -107,13 +107,23 @@ def repos(
 
 
 @app.command()
-def prs(source: SourceOpt = None, as_json: JsonOpt = False) -> None:
+def prs(
+    source: SourceOpt = None,
+    as_json: JsonOpt = False,
+    status: Annotated[
+        bool, typer.Option("--status", help="Add review/CI state (extra API calls per PR).")
+    ] = False,
+    status_limit: Annotated[
+        int, typer.Option("--status-limit", min=1, help="With --status: newest N PRs (max 50).")
+    ] = 20,
+) -> None:
     """List open PRs across all tracked sources, most recently updated first."""
-    rows = _run(service.list_pulls(_load(), source))
+    rows = _run(service.list_pulls(_load(), source, status_limit=status_limit if status else 0))
     if as_json:
         typer.echo("[" + ",".join(p.model_dump_json() for p in rows) + "]")
         return
-    t = Table("repo", "#", "title", "author", "updated")
+    cols = ["repo", "#", "title", "author", "updated"] + (["review", "ci"] if status else [])
+    t = Table(*cols)
     for p in rows:
         t.add_row(
             escape(p.repo),
@@ -121,6 +131,7 @@ def prs(source: SourceOpt = None, as_json: JsonOpt = False) -> None:
             escape(p.title) + (" \\[draft]" if p.draft else ""),
             escape(p.author),
             p.updated_at.strftime("%Y-%m-%d") if p.updated_at else "",
+            *((p.review or "-", p.ci or "-") if status else ()),
         )
     out.print(t)
 

@@ -30,6 +30,10 @@ class Repo(BaseModel):
     url: str = ""
 
 
+ReviewState = Literal["approved", "changes_requested", "review_required", "none", "unknown"]
+CiState = Literal["success", "failure", "pending", "none", "unknown"]
+
+
 class PullRequest(BaseModel):
     provider: Literal["github", "gitlab"] = "github"
     repo: str
@@ -39,6 +43,9 @@ class PullRequest(BaseModel):
     draft: bool = False
     updated_at: datetime | None = None
     url: str = ""
+    # None = not fetched (costs extra API calls; see service.list_pulls / get_pull).
+    review: ReviewState | None = None
+    ci: CiState | None = None
 
 
 class Issue(BaseModel):

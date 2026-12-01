@@ -31,6 +31,7 @@ _NUMBER = re.compile(r"[1-9][0-9]{0,8}")
 _SOURCE = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _LEAVES = {"local", "issues", "pulls"}
 _MAX_GITLAB_SEGMENTS = 10
+_GUI_STATUS_LIMIT = 20  # newest PRs enriched with review/CI when ?status=true
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -157,8 +158,10 @@ def create_app(cfg: Config, gh: GitHub | None = None, gl: GitLab | None = None) 
         return _json(_dump(rows))
 
     @app.get("/api/pulls")
-    async def pulls(source: str | None = None) -> JSONResponse:
-        return _json(_dump(await service.list_pulls(cfg, _source(source), gh=gh, gl=gl)))
+    async def pulls(source: str | None = None, status: bool = False) -> JSONResponse:
+        limit = _GUI_STATUS_LIMIT if status else 0
+        rows = await service.list_pulls(cfg, _source(source), gh=gh, gl=gl, status_limit=limit)
+        return _json(_dump(rows))
 
     @app.get("/api/repos/{path:path}")
     async def drill(path: str, provider: str = "github", host: str | None = None) -> JSONResponse:

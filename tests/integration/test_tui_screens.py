@@ -258,6 +258,8 @@ async def test_pr_drill_chain(stub, opened):
         base="main",
         draft=False,
         mergeable_state="clean",
+        review="approved",
+        ci="pending",
         created_at=NOW,
         updated_at=NOW,
         additions=11,
@@ -296,6 +298,7 @@ async def test_pr_drill_chain(stub, opened):
         ):
             assert w in head
         assert "long body" in txt(app, "#body")
+        assert "review: approved  ci: pending" in txt(app, "#head")
         link = app.screen.query_one("#pull-url", Link)
         assert link.url == "https://github.com/o/r/pull/8"
         await pilot.press("o")

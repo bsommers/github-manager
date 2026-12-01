@@ -321,6 +321,7 @@ class PullScreen(_Modal):
         head.append(f"{num(p.provider, p.number)} {p.title}\n", style="bold")
         head.append(f"[{tag(p.provider)}] {p.repo}  by {p.author}  {p.head} -> {p.base}\n")
         head.append(f"draft: {'yes' if p.draft else 'no'}  mergeable: {p.mergeable_state or '-'}\n")
+        head.append(f"review: {p.review or '-'}  ci: {p.ci or '-'}\n")
         head.append(f"created {_when(p.created_at)}  updated {_when(p.updated_at)}\n")
         head.append(
             f"+{p.additions} -{p.deletions}  files {p.changed_files}  commits {p.commits}"

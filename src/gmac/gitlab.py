@@ -8,7 +8,7 @@ from urllib.parse import quote
 import httpx
 
 from .models import Issue, PullDetail, PullRequest, Repo, Source
-from .rest import ProviderError, RestClient
+from .rest import SOFT_ERRORS, ProviderError, RestClient
 
 DEFAULT_HOST = "gitlab.com"
 
@@ -24,6 +24,25 @@ def _enc(path: str) -> str:
 
 def _user(u: dict | None) -> str:
     return (u or {}).get("username", "ghost")
+
+
+_PIPELINE = {
+    "success": "success",
+    "success_with_warnings": "success",
+    "failed": "failure",
+    "canceled": "failure",
+    "skipped": "none",
+}
+_PIPELINE_PENDING = {
+    "created", "pending", "running", "preparing", "waiting_for_resource", "scheduled", "manual",
+}  # fmt: skip
+
+
+def _pipeline_state(mr: dict) -> str:
+    status = (mr.get("head_pipeline") or {}).get("status")
+    if status is None:
+        return "none"
+    return _PIPELINE.get(status) or ("pending" if status in _PIPELINE_PENDING else "unknown")
 
 
 class GitLab(RestClient):
@@ -104,8 +123,23 @@ class GitLab(RestClient):
         return [self._mr(m, PullDetail, repo) for m in raw]
 
     async def pull(self, repo: str, number: int) -> PullDetail:
+        """MR detail plus review decision (1 extra call) and CI state (free: head_pipeline)."""
         raw = await self._get(f"/projects/{_enc(repo)}/merge_requests/{number}")
-        return self._mr(raw, PullDetail, repo)
+        d = self._mr(raw, PullDetail, repo)
+        d.ci = _pipeline_state(raw)
+        d.review = await self._review(repo, number, raw)
+        return d
+
+    async def _review(self, repo: str, number: int, mr: dict) -> str:
+        if mr.get("detailed_merge_status") == "requested_changes":
+            return "changes_requested"
+        try:
+            a = await self._get(f"/projects/{_enc(repo)}/merge_requests/{number}/approvals")
+            if a.get("approved"):
+                return "approved"
+            return "review_required" if a.get("approvals_left") else "none"
+        except SOFT_ERRORS:
+            return "unknown"
 
     @staticmethod
     def _mr(m: dict, cls: type, repo: str | None = None):

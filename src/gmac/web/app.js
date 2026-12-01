@@ -94,6 +94,8 @@ const COLUMNS = {
     ["Title", (p) => p.title + (p.draft ? " [draft]" : ""), "wrap"],
     ["Author", (p) => p.author, "hide-sm"],
     ["Updated", (p) => date(p.updated_at), "hide-sm"],
+    ["Review", (p) => p.review || "", "hide-sm"],
+    ["CI", (p) => p.ci || "", "hide-sm"],
   ],
 };
 
@@ -135,6 +137,7 @@ async function load() {
   const params = new URLSearchParams();
   if ($("source").value) params.set("source", $("source").value);
   if (tab === "repos" && $("archived").checked) params.set("archived", "true");
+  if (tab === "pulls") params.set("status", "true"); // review/CI for the newest PRs only
   const qs = params.toString() ? `?${params}` : "";
   $("panel").replaceChildren();
   setStatus("Loading...");
@@ -316,6 +319,8 @@ function openPull(p) {
       ["Changes", `+${p.additions} -${p.deletions} in ${p.changed_files} files, ${p.commits} commits`],
       ["Comments", String(p.comments)],
       ["Mergeable", p.mergeable_state || "unknown"],
+      ["Review", p.review || "unknown"],
+      ["CI", p.ci || "unknown"],
       ["Created", p.created_at || ""],
       ["Updated", p.updated_at || ""],
       [providerLabel(p), link(p.url)],

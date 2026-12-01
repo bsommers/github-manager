@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 
 from .models import Issue, PullDetail, PullRequest, Repo, Source
-from .rest import ProviderError, RestClient
+from .rest import SOFT_ERRORS, ProviderError, RestClient
 
 API = "https://api.github.com"
 
@@ -14,6 +14,33 @@ class GitHubError(ProviderError):
 
 def _login(user: dict | None) -> str:
     return (user or {}).get("login", "ghost")  # deleted accounts come back as null
+
+
+def _review_state(reviews: list[dict]) -> str:
+    """Decision from each reviewer's latest decisive review (comments don't count)."""
+    latest: dict[str, str] = {}
+    for r in reviews:
+        who, state = _login(r.get("user")), r.get("state")
+        if state in ("APPROVED", "CHANGES_REQUESTED"):
+            latest[who] = state
+        elif state == "DISMISSED":
+            latest.pop(who, None)
+    if "CHANGES_REQUESTED" in latest.values():
+        return "changes_requested"
+    return "approved" if latest else "none"
+
+
+def _check_state(run: dict) -> str:
+    if run.get("status") != "completed":
+        return "pending"
+    return "success" if run.get("conclusion") in ("success", "neutral", "skipped") else "failure"
+
+
+def _worst(states: list[str]) -> str:
+    for s in ("failure", "unknown", "pending", "success"):
+        if s in states:
+            return s
+    return "none"
 
 
 class GitHub(RestClient):
@@ -93,7 +120,37 @@ class GitHub(RestClient):
         return [self._pull(repo, p) for p in raw]
 
     async def pull(self, repo: str, number: int) -> PullDetail:
-        return self._pull(repo, await self._get(f"/repos/{repo}/pulls/{number}"))
+        """PR detail plus review decision and CI state (3 extra calls, each degrading to unknown)."""
+        raw = await self._get(f"/repos/{repo}/pulls/{number}")
+        d = self._pull(repo, raw)
+        d.review = await self._review(repo, number)
+        sha = (raw.get("head") or {}).get("sha")
+        d.ci = await self._ci(repo, sha) if sha else "unknown"
+        return d
+
+    async def _review(self, repo: str, number: int) -> str:
+        try:
+            return _review_state(await self._paged(f"/repos/{repo}/pulls/{number}/reviews", 300))
+        except SOFT_ERRORS:
+            return "unknown"
+
+    async def _ci(self, repo: str, sha: str) -> str:
+        """Combine the legacy commit status and check runs: failure > unknown > pending > success."""
+        states: list[str] = []
+        try:
+            s = await self._get(f"/repos/{repo}/commits/{sha}/status")
+            if s.get("total_count"):
+                states.append(
+                    {"success": "success", "pending": "pending"}.get(s.get("state"), "failure")
+                )
+        except SOFT_ERRORS:
+            states.append("unknown")
+        try:
+            runs = await self._get(f"/repos/{repo}/commits/{sha}/check-runs", per_page=100)
+            states += [_check_state(r) for r in runs.get("check_runs", [])]
+        except SOFT_ERRORS:
+            states.append("unknown")
+        return _worst(states)
 
     @staticmethod
     def _pull(repo: str, p: dict) -> PullDetail:
